@@ -1,0 +1,75 @@
+{
+ "name": "ADR Safety",
+ "dataColors": [
+  "#12355B",
+  "#0F8B8D",
+  "#EDAE49",
+  "#D1495B",
+  "#6C8EAD",
+  "#8FBFA0",
+  "#7D5BA6",
+  "#6B7280"
+ ],
+ "background": "#FFFFFF",
+ "foreground": "#1F2937",
+ "tableAccent": "#0F8B8D",
+ "textClasses": {
+  "title": {
+   "fontFace": "Segoe UI Semibold",
+   "fontSize": 12,
+   "color": "#12355B"
+  },
+  "label": {
+   "fontFace": "Segoe UI",
+   "fontSize": 9,
+   "color": "#1F2937"
+  },
+  "callout": {
+   "fontFace": "Segoe UI Semibold",
+   "fontSize": 24,
+   "color": "#12355B"
+  }
+ },
+ "visualStyles": {
+  "page": {
+   "*": {
+    "background": [
+     {
+      "color": {
+       "solid": {
+        "color": "#F4F6F9"
+       }
+      },
+      "transparency": 0
+     }
+    ]
+   }
+  },
+  "*": {
+   "*": {
+    "background": [
+     {
+      "show": true,
+      "color": {
+       "solid": {
+        "color": "#FFFFFF"
+       }
+      },
+      "transparency": 0
+     }
+    ],
+    "border": [
+     {
+      "show": true,
+      "color": {
+       "solid": {
+        "color": "#E5E7EB"
+       }
+      },
+      "radius": 8
+     }
+    ]
+   }
+  }
+ }
+}

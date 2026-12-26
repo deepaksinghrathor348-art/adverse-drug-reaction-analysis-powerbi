@@ -1,0 +1,68 @@
+// Calculated column on adr
+IsCopy =
+VAR i = adr[ReportID]
+VAR dt = adr[ReceivedDate]
+VAR ag = adr[PatientAge]
+VAR sx = adr[PatientSex]
+VAR dr = adr[SuspectedDrug]
+VAR ds = adr[Dose]
+VAR rx = adr[Reaction]
+VAR od = adr[ReactionOnsetDays]
+VAR st = adr[State]
+VAR n = COUNTROWS(FILTER(adr,
+  adr[PatientAge]==ag && adr[PatientSex]==sx && adr[SuspectedDrug]==dr && adr[Dose]==ds &&
+  adr[Reaction]==rx && adr[ReactionOnsetDays]==od && adr[State]==st &&
+  (adr[ReceivedDate]<dt || (adr[ReceivedDate]=dt && adr[ReportID]<i)) &&
+  dt - adr[ReceivedDate] <= 14))
+RETURN IF(NOT ISBLANK(ag) && n > 0, 1, 0)
+
+// Calculated tables
+Reports = FILTER(adr, adr[IsCopy] = 0)
+DimDrug = SUMMARIZE(Reports, Reports[SuspectedDrug], Reports[DrugClass])
+DimReaction = DISTINCT(SELECTCOLUMNS(Reports, "Reaction", Reports[Reaction]))
+
+// Calculated columns on Reports
+AgeBracket = SWITCH(TRUE(), ISBLANK(Reports[PatientAge]), "No age",
+  Reports[PatientAge]<30, "18-29", Reports[PatientAge]<45, "30-44",
+  Reports[PatientAge]<60, "45-59", Reports[PatientAge]<75, "60-74", "75+")
+Seriousness = IF(Reports[Serious] = "Yes", "Serious", "Non-serious")
+
+// Measures: 2 x 2 table
+a = COUNTROWS(Reports)
+b = IF([a]>0, CALCULATE(COUNTROWS(Reports), REMOVEFILTERS(DimReaction)) - [a] + 0)
+c = IF([a]>0, CALCULATE(COUNTROWS(Reports), REMOVEFILTERS(DimDrug)) - [a] + 0)
+N = CALCULATE(COUNTROWS(Reports), REMOVEFILTERS(DimDrug), REMOVEFILTERS(DimReaction))
+d = IF([a]>0, [N]-[a]-[b]-[c])
+
+// Measures: disproportionality
+Share = DIVIDE([a], [a]+[b])
+PRR = IF([a]>0, DIVIDE([Share], DIVIDE([c], [c]+[d])))
+ROR = IF([a]>0, DIVIDE([a]*[d], [b]*[c]))
+SE = IF([a]>0 && [b]>0 && [c]>0 && [d]>0, SQRT(1/[a]+1/[b]+1/[c]+1/[d]))
+ROR low = IF(NOT ISBLANK([SE]), EXP(LN([ROR])-1.96*[SE]))
+ROR high = IF(NOT ISBLANK([SE]), EXP(LN([ROR])+1.96*[SE]))
+Chi sq = IF([a]>0, DIVIDE([N]*(ABS([a]*[d]-[b]*[c])-[N]/2)^2, ([a]+[b])*([c]+[d])*([a]+[c])*([b]+[d])))
+Status = IF([a]>=3, IF([c]=0, "Only this medicine", IF([PRR]>=2 && [Chi sq]>=4, "Pass", "No")))
+PRR Rank = IF([Status]="Pass", RANKX(
+  FILTER(CROSSJOIN(ALLSELECTED(DimDrug[SuspectedDrug]), ALLSELECTED(DimReaction[Reaction])), [Status]="Pass"),
+  [PRR], , DESC))
+
+// Measures: seriousness
+Serious reports = CALCULATE(COUNTROWS(Reports), KEEPFILTERS(Reports[Serious]="Yes")) + 0
+Serious % = DIVIDE([Serious reports], [a])
+Overall serious % = CALCULATE([Serious %], REMOVEFILTERS(DimDrug), REMOVEFILTERS(DimReaction))
+Death or LT = CALCULATE(COUNTROWS(Reports), KEEPFILTERS(Reports[SeriousnessCriterion] IN {"Death","Life-threatening"})) + 0
+HighRisk = IF([a]>=3 && ([Serious %]>=2*[Overall serious %] || [Death or LT]>0), 1, 0)
+
+// Measures: cards
+Reports received = COUNTROWS(adr)
+Duplicates removed = SUM(adr[IsCopy])
+Reports analysed = COUNTROWS(Reports)
+Medicines = DISTINCTCOUNT(Reports[SuspectedDrug])
+Pairs 3plus = COUNTROWS(FILTER(SUMMARIZE(Reports, DimDrug[SuspectedDrug], DimReaction[Reaction]), [a]>=3))
+Pass pairs = COUNTROWS(FILTER(SUMMARIZE(Reports, DimDrug[SuspectedDrug], DimReaction[Reaction]), [Status]="Pass"))
+Only pairs = COUNTROWS(FILTER(SUMMARIZE(Reports, DimDrug[SuspectedDrug], DimReaction[Reaction]), [Status]="Only this medicine"))
+High risk count = COUNTROWS(FILTER(SUMMARIZE(Reports, DimDrug[SuspectedDrug], DimReaction[Reaction]), [HighRisk]=1))
+Reports with age = CALCULATE(COUNTROWS(Reports), Reports[PatientAge] <> BLANK())
+Reports without age = COUNTROWS(FILTER(Reports, ISBLANK(Reports[PatientAge])))
+Highlight = IF(SELECTEDVALUE(DimDrug[SuspectedDrug])="Daprexa" && SELECTEDVALUE(DimReaction[Reaction])="Pancreatitis acute", "#FDE8EA")
